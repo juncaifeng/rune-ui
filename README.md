@@ -18,6 +18,7 @@ Rune 桌面 UI 的**可复刻**参考实现 + OpenCode skills。
 ├─ scripts/
 │  ├─ install-skills.ps1            安装 skills 到 ~/.config/opencode/skills
 │  ├─ sync-reference.ps1            从 juncaifeng/passwd 重新同步快照
+│  ├─ verify.ps1                    本地复现 CI 的截图 + 元素树断言
 │  └─ scaffold.ps1                  用快照生成新项目骨架
 └─ .github/workflows/check.yml      Windows 编译 + 单测 + 渲染快照 + 元素树断言
 ```
@@ -54,6 +55,21 @@ cargo run --locked
 | `Windows render smoke + element tree` | 真实 headless 渲染出 5 张截图；可访问性树里存在 `win-lock`、`items`、`editor-pane`、`editor-save` |
 
 截图与元素树作为 `rune-ui-snapshots` artifact 保留 14 天，可直接下载对照。
+
+本地想跑同一套断言：
+
+```powershell
+pwsh -File .\scripts\verify.ps1
+```
+
+输出示例：
+
+```
+smoke.png                   194550 bytes
+page-totp.png               ...
+tree-smoke.json             "win-lock"               ok
+PASS: 5 snapshots + element tree assertions
+```
 
 ## Rune 兼容版本
 
