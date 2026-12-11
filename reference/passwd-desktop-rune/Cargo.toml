@@ -1,0 +1,47 @@
+# 独立 workspace（不是 paswd 根 workspace 的 member）。
+#
+# 原因：Rune 要求把它的 [patch.crates-io] 放在 workspace 根，且与 rune 依赖同 URL 同 rev。
+# 若并入 paswd 根 workspace，这些 patch 会影响现有 Tauri 桌面端（apps/desktop）的依赖解析。
+[workspace]
+resolver = "2"
+
+# 快照自 juncaifeng/passwd 的 apps/desktop-rune（0.2.6）。
+# 唯一的改动：passwd-core 指向本仓库 vendor/passwd-core，使快照可独立编译；
+# 其余依赖（含 Rune rev）与上游逐字一致。用 scripts/sync-reference.ps1 重新同步。
+[package]
+name = "passwd-desktop-rune"
+version = "0.2.6"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+# 复用现有核心库（纯 Rust，不依赖 Tauri）
+passwd-core = { path = "../../vendor/passwd-core" }
+dirs = "5"
+serde_json = "1"
+# favicon 拉取（阻塞调用放在 rune::task 后台线程里）
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "blocking"] }
+
+# Rune：预发布，必须 pin dev 的某个 rev
+rune = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+# 组件库：Kit token + Button/Field/TextInput/List/Table/shell 等。
+# markdown：paswd 的安全笔记是 Markdown（现有 Tauri 版用 react-markdown + remark-gfm）。
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8", features = ["markdown"] }
+
+# Native Messaging host 注册要写 Windows 注册表；仅 Windows 需要。
+[target.'cfg(windows)'.dependencies]
+winreg = "0.52"
+
+# Rune 要求的 patch：必须与上面的 rune 依赖同 URL、同 rev。
+# 列表来自 Rune 该 rev 的根 Cargo.toml / crates/rune/README.md「Add it」。
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "618e6a19ff8af8ddd22d834013d78a833730dde8" }

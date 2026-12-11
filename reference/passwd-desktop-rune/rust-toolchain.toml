@@ -1,0 +1,4 @@
+# Rune 该 rev 的 rust-toolchain.toml 钉 1.99.1（其 workspace 用 edition 2024）。
+# 本 crate 保持一致，避免旧工具链编译 Rune 失败。
+[toolchain]
+channel = "1.99.1"

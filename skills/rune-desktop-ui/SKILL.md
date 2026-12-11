@@ -24,8 +24,19 @@ description: 用 Rune + rune-kit 构建或改造桌面应用 UI 时使用。覆�
 6. **编辑不换页**：列表和详情栏保持，右栏切换到编辑器；新建先在中栏放草稿行，取消即丢弃。
 7. **不要轻易自绘窗口三键**：Rune 在部分双显卡 Windows 机器上 `toggle_maximized` / `close_window` 会触发 GPU surface 错误；最小化/最大化/关闭优先沿用系统标题栏。
 
+## 完整参考实现（可直接运行）
+
+本次的完整实现已快照到 <https://github.com/juncaifeng/rune-ui>：
+
+- `reference/passwd-desktop-rune/`：完整应用，CI 在 windows-latest 上独立编译、跑单测、出截图并断言元素树。
+- `vendor/passwd-core/`：纯 Rust 核心，使快照不依赖私有仓库。
+- `docs/reproduction.md`：从零复刻与验收步骤。
+
+新建项目：`pwsh -File scripts/scaffold.ps1 -Destination E:\git\my-app -Name my-app`。
+
 ## 资源文件
 
+- `references/reproduction.md`：最短复刻路径、无桌面验收、硬约束。
 - `references/layout.md`：三栏骨架、侧栏滚动、hover、标签换行、文本截断。
 - `references/components.rs`：可复制的 Rust 片段：`fmt_time`、字段行、复制按钮、保护块、徽章行、工具栏。
 - `references/inline-editor.md`：固定头部保存/取消、必填标识、新建草稿行、Markdown 工具栏。
@@ -35,6 +46,7 @@ description: 用 Rune + rune-kit 构建或改造桌面应用 UI 时使用。覆�
 
 ## 工作顺序（建议）
 
+0. 先跑一遍 `reference/passwd-desktop-rune`（`cargo run --locked`），对照真实界面再动手。
 1. 先搭 `page_frame`（侧栏 + 内容剩余宽度），确认窗口缩放不溢出。
 2. 做列表行（hover + 截断 + 行尾菜单），再接详情字段。
 3. 详情复制统一走一个 helper，按钮带 copied 状态。

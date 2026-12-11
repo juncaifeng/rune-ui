@@ -1,2 +1,6 @@
 target/
 *.log
+reference/passwd-desktop-rune/smoke*.png
+reference/passwd-desktop-rune/page-*.png
+reference/passwd-desktop-rune/tree-*.json
+reference/passwd-desktop-rune/scripts/

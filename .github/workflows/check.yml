@@ -1,0 +1,142 @@
+name: rune-ui check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Rune 是 git 依赖；用 git CLI 拉取比 libgit2 快
+  CARGO_NET_GIT_FETCH_WITH_CLI: 'true'
+  # GitHub runner 没有桌面/托盘宿主：走 rune::run，不建托盘
+  PASSWD_HEADLESS: '1'
+
+defaults:
+  run:
+    working-directory: reference/passwd-desktop-rune
+
+jobs:
+  # 仓库里提交的 Cargo.lock 必须与清单一致。改依赖后先本地/容器生成 lock 再提交。
+  lock-check:
+    name: Cargo.lock is current
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: reference/passwd-desktop-rune
+
+      - name: cargo metadata --locked
+        run: cargo metadata --locked --format-version 1 > /dev/null
+
+  # 证明 reference/ 快照可以独立编译并跑单测（不需要 paswd 仓库）。
+  check-windows:
+    name: Windows compile + unit tests
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: reference/passwd-desktop-rune
+
+      - name: cargo check (locked)
+        run: cargo check --locked
+
+      - name: cargo test (locked)
+        run: cargo test --locked
+
+  # 真实渲染：截图 + 可访问性元素树，断言顶栏锁定、列表、详情、内联编辑器都在。
+  smoke-windows:
+    name: Windows render smoke + element tree
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: reference/passwd-desktop-rune
+
+      - name: Seed vault and items
+        env:
+          PASSWD_DATA_DIR: ${{ runner.temp }}/passwd-smoke
+        run: |
+          cargo run --locked --bin devtool -- init smoke-pass
+          cargo run --locked --bin devtool -- add smoke-pass "GitHub" "user@example.com" "" "https://github.com"
+          cargo run --locked --bin devtool -- add smoke-pass "Markdown Demo" demo "# Markdown 笔记\n\n- 列表项一\n- **粗体文本**"
+          cargo run --locked --bin devtool -- add-typed smoke-pass "OpenAI API" api_token "provider=OpenAI;api_key=sk-demo-123456;base_url=https://api.openai.com/v1;default_model=gpt-4o"
+
+      - name: Snapshot list and detail
+        env:
+          PASSWD_DATA_DIR: ${{ runner.temp }}/passwd-smoke
+          PASSWD_MASTER_PASSWORD: smoke-pass
+          PASSWD_SYNC_LOAD: '1'
+          PASSWD_SELECT_TITLE: 'GitHub'
+        run: |
+          cargo run --locked --bin passwd-desktop-rune -- --snap smoke.png --tree tree-smoke.json
+          cargo run --locked --bin passwd-desktop-rune -- --snap page-totp.png
+          cargo run --locked --bin passwd-desktop-rune -- --snap page-settings.png
+
+      - name: Snapshot inline editor
+        env:
+          PASSWD_DATA_DIR: ${{ runner.temp }}/passwd-smoke
+          PASSWD_MASTER_PASSWORD: smoke-pass
+          PASSWD_SYNC_LOAD: '1'
+          PASSWD_SELECT_TITLE: 'GitHub'
+          PASSWD_SNAP_PAGE: editor
+        run: cargo run --locked --bin passwd-desktop-rune -- --snap page-editor.png --tree tree-editor.json
+
+      - name: Snapshot typed detail
+        env:
+          PASSWD_DATA_DIR: ${{ runner.temp }}/passwd-smoke
+          PASSWD_MASTER_PASSWORD: smoke-pass
+          PASSWD_SYNC_LOAD: '1'
+          PASSWD_SELECT_TITLE: 'OpenAI API'
+        run: cargo run --locked --bin passwd-desktop-rune -- --snap page-detail-typed.png
+
+      - name: Assert snapshots and element tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in smoke.png page-totp.png page-settings.png page-editor.png page-detail-typed.png; do
+            test -s "$f"
+            size=$(stat -c%s "$f")
+            echo "$f = $size bytes"
+            test "$size" -gt 8000
+          done
+          grep -q '"win-lock"' tree-smoke.json
+          grep -q '"items"' tree-smoke.json
+          grep -q '"editor-pane"' tree-editor.json
+          grep -q '"editor-save"' tree-editor.json
+          echo "element tree keys ok"
+
+      - name: Upload snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: rune-ui-snapshots
+          path: |
+            reference/passwd-desktop-rune/smoke.png
+            reference/passwd-desktop-rune/page-*.png
+            reference/passwd-desktop-rune/tree-*.json
+          if-no-files-found: error
+          retention-days: 14
