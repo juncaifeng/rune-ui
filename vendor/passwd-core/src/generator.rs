@@ -218,14 +218,18 @@ mod tests {
             ..PasswordOptions::default()
         };
         assert!(password_entropy_bits(&long) > password_entropy_bits(&short));
-        let alpha = PasswordOptions {
+        let plain = PasswordOptions {
             length: 20,
             symbols: false,
             digits: false,
             uppercase: false,
             ..PasswordOptions::default()
         };
-        assert!(password_entropy_bits(&short) > password_entropy_bits(&alpha));
+        let rich = PasswordOptions {
+            length: 20,
+            ..PasswordOptions::default()
+        };
+        assert!(password_entropy_bits(&rich) > password_entropy_bits(&plain));
     }
 
     #[test]

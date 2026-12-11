@@ -35,8 +35,8 @@
 
 - 规划与竞品对照：`docs/product/2026-12-12-v0.3.0.md`
 - 发布说明：`docs/product/2026-12-12-v0.3.0-release-notes.md`
-- CI：run `48836851293`（10/10）；rune-ui 快照仓库 run `48837852270`（3/3）
-- 安装包：`Passwd_0.3.0_x64_setup.exe`，15,760,921 字节
+- CI：run `48844074227`（11/11，含 passwd-core 85 个测试）；rune-ui 快照仓库 run `48837852270`（3/3）
+- 安装包：`Passwd_0.3.0_x64_setup.exe`，15,766,098 字节
 
 ## 可复刻参考仓库
 
