@@ -71,6 +71,16 @@ tree-smoke.json             "win-lock"               ok
 PASS: 5 snapshots + element tree assertions
 ```
 
+## 验证记录
+
+| 日期 | 代码提交 | CI run | 结果 |
+|---|---|---|---|
+| 2026-12-11 | `2bd670b` | [48769092598](https://github.com/juncaifeng/rune-ui/actions/runs/48769092598) | 3/3 job 绿；单元测试 11 个通过（3 + 8）；5 张截图；元素树断言 `win-lock` / `items` / `detail-copy-primary` / `editor-pane` / `editor-save` 全部命中 |
+
+截图实际尺寸（同一 run 的 artifact）：`smoke.png` 194,550 B、`page-totp.png` 89,862 B、
+`page-settings.png` 150,845 B、`page-editor.png` 195,995 B、`page-detail-typed.png` 203,025 B。
+页面之间尺寸不同，说明确实切换到了对应页面，而不是重复渲染同一帧。
+
 ## Rune 兼容版本
 
 ```toml

@@ -141,3 +141,9 @@ gh run watch                              # 等 CI 全绿
 ```
 
 CI 全绿 = 快照仍可独立编译、单测通过、5 张截图与元素树断言通过。
+
+已记录的一次完整验证：代码提交 `2bd670b`，run
+[48769092598](https://github.com/juncaifeng/rune-ui/actions/runs/48769092598)。
+3 个 job 全部 success；单测 3 + 8 = 11 个通过；5 张截图尺寸互不相同；
+`tree-smoke.json` / `tree-editor.json` 中 `win-lock`、`items`、`detail-copy-primary`、
+`editor-pane`、`editor-save` 均存在。
