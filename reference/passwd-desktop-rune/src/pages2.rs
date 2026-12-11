@@ -1,7 +1,7 @@
 //! 页面：TOTP、安全审计、设置、自定义类型、从云端恢复。
 use rune::tok::{self, type_, Theme};
-use rune::{El, ScrollSpec, col, el, row, text};
-use rune_kit::{Button, Field, Kit, TextInput};
+use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, Field, Kit, TextInput};
 
 use crate::pages::page_frame;
 use crate::state::{State, TotpForm};
@@ -202,6 +202,191 @@ pub fn audit_page(s: &State, t: Theme, k: &Kit) -> El {
     page_frame(s, body, t, k)
 }
 
+/// 密码生成器：随机密码 / BIP39 口令短语，可复制或直接填入新条目。
+pub fn generator_page(s: &State, t: Theme, k: &Kit) -> El {
+    let bits = s.gen.entropy_bits();
+    let (strength_label, advice) = passwd_core::generator::strength(bits);
+
+    let mut body = col()
+        .w_full()
+        .h_full()
+        .padding(24.0)
+        .gap(10.0)
+        .fill(t.card)
+        .child(section("密码生成器", t))
+        .child(line("本机使用系统随机源生成，不上传、不落盘。", t))
+        .child(
+            row()
+                .gap(8.0)
+                .child(
+                    Button::new(if s.gen.phrase { "随机密码" } else { "随机密码 ✓" })
+                        .on_press(|s: &mut State| s.gen_set_phrase(false))
+                        .build(k)
+                        .key("gen-mode-password"),
+                )
+                .child(
+                    Button::new(if s.gen.phrase { "口令短语 ✓" } else { "口令短语" })
+                        .on_press(|s: &mut State| s.gen_set_phrase(true))
+                        .build(k)
+                        .key("gen-mode-phrase"),
+                ),
+        );
+
+    if s.gen.phrase {
+        body = body
+            .child(
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(line("词数", t))
+                    .child(
+                        Button::new("−")
+                            .on_press(|s: &mut State| s.gen_words(-1))
+                            .build(k)
+                            .key("gen-words-minus"),
+                    )
+                    .child(
+                        text(format!("{}", s.gen.words))
+                            .font(type_::BODY)
+                            .color(t.text)
+                            .key("gen-words"),
+                    )
+                    .child(
+                        Button::new("+")
+                            .on_press(|s: &mut State| s.gen_words(1))
+                            .build(k)
+                            .key("gen-words-plus"),
+                    ),
+            )
+            .child(line(
+                "词表：BIP39 英文 2048 词，每个词约 11 bit 熵，用 - 连接。",
+                t,
+            ));
+    } else {
+        body = body
+            .child(
+                row()
+                    .gap(6.0)
+                    .center_y()
+                    .child(line("长度", t))
+                    .child(
+                        Button::new("−")
+                            .on_press(|s: &mut State| s.gen_length(-1))
+                            .build(k)
+                            .key("gen-len-minus"),
+                    )
+                    .child(
+                        text(format!("{}", s.gen.length))
+                            .font(type_::BODY)
+                            .color(t.text)
+                            .key("gen-length"),
+                    )
+                    .child(
+                        Button::new("+")
+                            .on_press(|s: &mut State| s.gen_length(1))
+                            .build(k)
+                            .key("gen-len-plus"),
+                    ),
+            );
+        let mut classes = row().gap(8.0);
+        for (label, on, code) in [
+            ("小写 a-z", s.gen.lower, 0u8),
+            ("大写 A-Z", s.gen.upper, 1),
+            ("数字 0-9", s.gen.digits, 2),
+            ("符号 !@#", s.gen.symbols, 3),
+        ] {
+            let text_label = if on {
+                format!("{label} ✓")
+            } else {
+                label.to_string()
+            };
+            classes = classes.child(
+                Button::new(text_label)
+                    .on_press(move |s: &mut State| s.gen_toggle(code))
+                    .build(k),
+            );
+        }
+        body = body.child(classes).child(
+            // 放在 row 里，按钮按内容宽度收缩，不会被拉成整行。
+            row().child(
+                Button::new(if s.gen.avoid_ambiguous {
+                    "避免易混淆字符（Il1O0o）：开"
+                } else {
+                    "避免易混淆字符（Il1O0o）：关"
+                })
+                .on_press(|s: &mut State| s.gen_toggle(4))
+                .build(k)
+                .key("gen-avoid"),
+            ),
+        );
+    }
+
+    body = body
+        .child(el().w_full().h(1.0).fill(t.control_off))
+        .child(
+            row()
+                .w_full()
+                .gap(10.0)
+                .center_y()
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(2.0)
+                        .child(
+                            text(s.gen.output.as_str())
+                                .font(type_::TITLE)
+                                .color(t.text)
+                                .wrap_anywhere()
+                                .key("gen-output"),
+                        )
+                        .child(
+                            text(format!("{strength_label} · {bits:.0} bit"))
+                                .font(type_::LABEL)
+                                .color(tok::accent(0, false))
+                                .key("gen-strength"),
+                        ),
+                )
+                .child(
+                    Button::new(if s.gen.copied { "已复制 ✓" } else { "复制" })
+                        .variant(if s.gen.copied {
+                            ButtonVariant::Submit
+                        } else {
+                            ButtonVariant::Outline
+                        })
+                        .on_press_tx(|s: &mut State, tx: &mut Tx| {
+                            if s.gen.output.is_empty() {
+                                return;
+                            }
+                            tx.copy_secret(s.gen.output.clone(), std::time::Duration::from_secs(30));
+                            s.gen.copied = true;
+                            s.status = "已复制，30 秒后自动清空剪贴板".to_string();
+                        })
+                        .build(k)
+                        .key("gen-copy"),
+                ),
+        )
+        .child(
+            row()
+                .gap(8.0)
+                .child(
+                    Button::new("重新生成")
+                        .variant(ButtonVariant::Submit)
+                        .on_press(|s: &mut State| s.gen_regen())
+                        .build(k)
+                        .key("gen-regen"),
+                )
+                .child(
+                    Button::new("用于新条目")
+                        .on_press(|s: &mut State| s.gen_use_in_editor())
+                        .build(k)
+                        .key("gen-use"),
+                ),
+        )
+        .child(line(advice, t))
+        .child(line(s.status.as_str(), t));
+
+    page_frame(s, body.scroll(ScrollSpec::default()), t, k)
+}
 pub fn settings_page(s: &State, t: Theme, k: &Kit) -> El {
     let mut body = col()
         .w_full()
@@ -229,6 +414,19 @@ pub fn settings_page(s: &State, t: Theme, k: &Kit) -> El {
                 .on_press(|s: &mut State| { let v = !s.protection; s.set_protection(v); })
                 .build(k),
         )
+        .child(line("离开窗口时自动锁定", t))
+        .child(
+            Button::new(if s.lock_on_blur { "失焦锁定：已开启（点击关闭）" } else { "失焦锁定：已关闭（点击开启）" })
+                .on_press(|s: &mut State| { let v = !s.lock_on_blur; s.set_lock_on_blur(v); })
+                .build(k)
+                .key("set-lock-blur"),
+        )
+        .child(line("公共电脑建议开启；锁定后需要重新输入主密码。", t))
+        .child(line("快捷键", t))
+        .child(line(
+            "Ctrl+K 命令面板 · Ctrl+F 搜索 · Ctrl+N 新建 · Ctrl+L 锁定",
+            t,
+        ))
         .child(line("云同步（坚果云 / Gitee）", t))
         .child(
             row()

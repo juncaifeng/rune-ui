@@ -98,6 +98,14 @@ jobs:
           cargo run --locked --bin passwd-desktop-rune -- --snap page-totp.png
           $env:PASSWD_SNAP_PAGE = 'settings'
           cargo run --locked --bin passwd-desktop-rune -- --snap page-settings.png
+          $env:PASSWD_SNAP_PAGE = 'generator'
+          cargo run --locked --bin passwd-desktop-rune -- --snap page-generator.png --tree tree-generator.json
+          $env:PASSWD_GEN_PHRASE = '1'
+          cargo run --locked --bin passwd-desktop-rune -- --snap page-generator-phrase.png
+          $env:PASSWD_GEN_PHRASE = $null
+          $env:PASSWD_SNAP_PAGE = $null
+          $env:PASSWD_OPEN_PALETTE = '1'
+          cargo run --locked --bin passwd-desktop-rune -- --snap page-palette.png --tree tree-palette.json
 
       - name: Snapshot inline editor
         env:
@@ -120,7 +128,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for f in smoke.png page-totp.png page-settings.png page-editor.png page-detail-typed.png; do
+          for f in smoke.png page-totp.png page-settings.png page-editor.png page-detail-typed.png page-generator.png page-generator-phrase.png page-palette.png; do
             test -s "$f"
             size=$(stat -c%s "$f")
             echo "$f = $size bytes"
@@ -131,6 +139,10 @@ jobs:
           grep -q '"detail-copy-primary"' tree-smoke.json
           grep -q '"editor-pane"' tree-editor.json
           grep -q '"editor-save"' tree-editor.json
+          grep -q '"gen-output"' tree-generator.json
+          grep -q '"gen-strength"' tree-generator.json
+          grep -q '"palette-overlay"' tree-palette.json
+          grep -q '"palette-input"' tree-palette.json
           echo "element tree keys ok"
 
       - name: Upload snapshots

@@ -5,12 +5,9 @@
 [workspace]
 resolver = "2"
 
-# 快照自 juncaifeng/passwd 的 apps/desktop-rune（0.2.6）。
-# 唯一的改动：passwd-core 指向本仓库 vendor/passwd-core，使快照可独立编译；
-# 其余依赖（含 Rune rev）与上游逐字一致。用 scripts/sync-reference.ps1 重新同步。
 [package]
 name = "passwd-desktop-rune"
-version = "0.2.6"
+version = "0.3.0"
 edition = "2021"
 license = "MIT"
 publish = false

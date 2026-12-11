@@ -1,6 +1,6 @@
 //! 页面：初始化、解锁、列表/详情、条目编辑器。
 use rune::tok::{self, type_, Theme};
-use rune::{El, PointerPress, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, El, PointerPress, ScrollSpec, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonSize, ButtonVariant, Field, Kit, Markdown, TextArea, TextInput};
 
 use passwd_core::storage::item_repo::Item;
@@ -22,6 +22,7 @@ pub fn sidebar(s: &State, t: Theme, k: &Kit) -> El {
         .child(text("导航").font(type_::LABEL).color(t.text_secondary));
     for (label, page) in [
         ("全部条目", Page::List),
+        ("生成器", Page::Generator),
         ("TOTP", Page::Totp),
         ("安全审计", Page::Audit),
         ("设置", Page::Settings),
@@ -363,7 +364,8 @@ pub fn list_page(s: &State, t: Theme, k: &Kit) -> El {
                         .width(Some(176.0))
                         .placeholder("搜索标题 / 用户名 / 网址")
                         .on_edit(|s: &mut State| &mut s.search_edit)
-                        .build(k),
+                        .build(k)
+                        .key("search-input"),
                 )
                 .child(Button::new("新建").on_press(|s: &mut State| s.start_new_item()).build(k))
                 .child(Button::new("重读").on_press(|s: &mut State| s.refresh()).build(k)),
@@ -1413,12 +1415,30 @@ pub fn editor_pane(s: &State, t: Theme, k: &Kit) -> El {
                 |s| &mut s.editor.as_mut().expect("editor").url,
                 k,
             ))
-            .child(field(
-                "密码",
-                &edit.password,
-                |s| &mut s.editor.as_mut().expect("editor").password,
-                k,
-            ));
+            .child(
+                Field::new()
+                    .label("密码")
+                    .control(
+                        row()
+                            .gap(8.0)
+                            .child(
+                                TextInput::new(&edit.password)
+                                    .width(Some(300.0))
+                                    .on_edit(|s: &mut State| {
+                                        &mut s.editor.as_mut().expect("editor").password
+                                    })
+                                    .build(k),
+                            )
+                            .child(
+                                Button::new("生成")
+                                    .variant(ButtonVariant::Ghost)
+                                    .on_press(|s: &mut State| s.editor_generate_password())
+                                    .build(k)
+                                    .key("editor-generate"),
+                            ),
+                    )
+                    .build(k),
+            );
     } else {
         for (i, (key, value)) in edit.custom.iter().enumerate() {
             let def = defs.iter().find(|d| &d.key == key);
@@ -1545,6 +1565,17 @@ pub fn window_bar(_s: &State, t: Theme, k: &Kit) -> El {
         )
         .child(el().grow(1.0))
         .child(
+            Button::new("Ctrl+K 搜索")
+                .size(ButtonSize::Small)
+                .variant(ButtonVariant::Ghost)
+                .on_press_tx(|s: &mut State, tx: &mut Tx| {
+                    s.open_palette();
+                    tx.focus("palette-input", true);
+                })
+                .build(k)
+                .key("win-palette"),
+        )
+        .child(
             Button::new("锁定")
                 .size(ButtonSize::Small)
                 .variant(ButtonVariant::Ghost)
@@ -1554,6 +1585,113 @@ pub fn window_bar(_s: &State, t: Theme, k: &Kit) -> El {
         )
         // 最小化 / 最大化 / 关闭沿用系统标题栏：Rune 的自绘窗口操作在这台
         // 双显卡机器上会触发 GPU surface 重建错误，保留系统按钮更稳。
+}
+/// 命令面板（Ctrl+K）：搜索条目 + 常用动作，浮在当前页面之上。
+pub fn palette_overlay(s: &State, t: Theme, k: &Kit) -> El {
+    let entries = s.palette_entries();
+    let mut list = col().w_full().gap(2.0);
+    if entries.is_empty() {
+        list = list.child(
+            col()
+                .w_full()
+                .padding(24.0)
+                .center()
+                .child(
+                    text("没有匹配结果")
+                        .font(type_::LABEL)
+                        .color(t.text_secondary),
+                ),
+        );
+    }
+    for (i, entry) in entries.iter().enumerate() {
+        let active = i == s.palette_sel;
+        list = list.child(
+            row()
+                .key(format!("palette-row-{i}"))
+                .h(42.0)
+                .px(10.0)
+                .gap(10.0)
+                .center_y()
+                .radius(6.0)
+                .fill(if active { t.control_off } else { t.card })
+                .hover(t.press)
+                .press(t.control_off)
+                .cursor(rune::Cursor::Pointer)
+                .on_press(move |s: &mut State| {
+                    s.palette_sel = i;
+                    s.palette_activate();
+                })
+                .child(
+                    col()
+                        .grow(1.0)
+                        .gap(1.0)
+                        .child(
+                            text(entry.label.as_str())
+                                .font(type_::BODY)
+                                .color(t.text)
+                                .truncate(),
+                        )
+                        .child(
+                            text(entry.hint.as_str())
+                                .font(type_::LABEL)
+                                .color(t.text_secondary)
+                                .truncate(),
+                        ),
+                )
+                .child(
+                    text(if active { "↵" } else { "" })
+                        .font(type_::LABEL)
+                        .color(tok::accent(0, false)),
+                ),
+        );
+    }
+
+    col()
+        .key("palette-overlay")
+        // 浮层必须绝对定位：root 的 overlay 层没有 flex 布局，普通子项会被排到窗口外。
+        .absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .center()
+        .fill(Color::BLACK.alpha(0.45))
+        .child(
+            col()
+                .key("palette-panel")
+                .w(560.0)
+                .padding(12.0)
+                .gap(8.0)
+                .radius(12.0)
+                .fill(t.card)
+                .child(
+                    TextInput::new(&s.palette_edit)
+                        .width(None)
+                        .placeholder("搜索条目，或输入：新建 / 生成器 / 审计 / 锁定")
+                        .on_edit(|s: &mut State| {
+                            s.palette_sel = 0;
+                            &mut s.palette_edit
+                        })
+                        .build(k)
+                        .key("palette-input"),
+                )
+                .child(list.h(336.0).scroll(ScrollSpec::default()))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            text("↑↓ 选择 · Enter 打开 · Esc 关闭")
+                                .font(type_::LABEL)
+                                .color(t.text_secondary),
+                        )
+                        .child(el().grow(1.0))
+                        .child(
+                            text(format!("{} 项", entries.len()))
+                                .font(type_::LABEL)
+                                .color(t.text_secondary),
+                        ),
+                ),
+        )
 }
 /// 关闭确认层（ask 模式）。
 pub fn confirm_close_view(s: &State, t: Theme, k: &Kit) -> El {

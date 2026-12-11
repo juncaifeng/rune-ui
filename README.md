@@ -3,7 +3,7 @@
 Rune 桌面 UI 的**可复刻**参考实现 + OpenCode skills。
 
 这里的核心不是“片段”，而是一份**能独立编译、能出截图、能被 CI 证明**的完整应用快照：
-`reference/passwd-desktop-rune`（Passwd 的 Rune 版，0.2.6）。配套的 `vendor/passwd-core`
+`reference/passwd-desktop-rune`（Passwd 的 Rune 版，0.3.0）。配套的 `vendor/passwd-core`
 是它的纯 Rust 核心库，所以本仓库不依赖任何私有仓库即可构建。
 
 ```
@@ -52,7 +52,7 @@ cargo run --locked
 |---|---|
 | `Cargo.lock is current` | 清单与提交的 `Cargo.lock` 一致，依赖可确定性解析 |
 | `Windows compile + unit tests` | 快照**独立编译**（不依赖 paswd 仓库）并通过全部单测 |
-| `Windows render smoke + element tree` | 真实 headless 渲染出 5 张截图；可访问性树里存在 `win-lock`、`items`、`editor-pane`、`editor-save` |
+| `Windows render smoke + element tree` | 真实 headless 渲染出 8 张截图；可访问性树里存在 `win-lock`、`items`、`editor-pane`、`editor-save`、`gen-output`、`palette-overlay` |
 
 截图与元素树作为 `rune-ui-snapshots` artifact 保留 14 天，可直接下载对照。
 
@@ -68,7 +68,7 @@ pwsh -File .\scripts\verify.ps1
 smoke.png                   194550 bytes
 page-totp.png               ...
 tree-smoke.json             "win-lock"               ok
-PASS: 5 snapshots + element tree assertions
+PASS: 8 snapshots + element tree assertions
 ```
 
 ## 验证记录

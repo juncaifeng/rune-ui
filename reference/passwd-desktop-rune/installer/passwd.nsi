@@ -4,7 +4,7 @@
 ;   cd installer && makensis passwd.nsi
 
 Name "Passwd"
-OutFile "Passwd_0.2.6_x64_setup.exe"
+OutFile "Passwd_0.3.0_x64_setup.exe"
 InstallDir "$LOCALAPPDATA\Passwd"
 RequestExecutionLevel user
 Unicode true
@@ -26,7 +26,7 @@ Section "Passwd"
 
   WriteRegStr HKCU "Software\Passwd" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Passwd" "DisplayName" "Passwd"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Passwd" "DisplayVersion" "0.2.6"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Passwd" "DisplayVersion" "0.3.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Passwd" "Publisher" "Passwd"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Passwd" "UninstallString" "$INSTDIR\uninstall.exe"
 SectionEnd

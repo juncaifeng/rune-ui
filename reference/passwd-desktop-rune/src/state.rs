@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use passwd_core::generator::{self, PasswordOptions};
 use passwd_core::security::{self, SecurityAuditReport};
 use passwd_core::storage::category_repo::Category;
 use passwd_core::storage::custom_type_repo::{CustomType, CustomTypeWithCount, FieldDef};
@@ -19,7 +20,7 @@ use rune::{Pixels, PointerPress, TextEdit};
 use crate::favicon;
 
 /// 当前页面。
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
     List,
     Totp,
@@ -27,6 +28,7 @@ pub enum Page {
     Settings,
     Types,
     Restore,
+    Generator,
 }
 
 /// 后台线程 → UI 的消息。
@@ -325,6 +327,79 @@ impl SyncForm {
     }
 }
 
+/// 命令面板（Ctrl+K）的一条结果。
+#[derive(Clone, Debug)]
+pub enum PaletteAction {
+    Item(String),
+    NewItem,
+    Lock,
+    GoPage(Page),
+    Generate,
+}
+
+#[derive(Clone, Debug)]
+pub struct PaletteEntry {
+    pub label: String,
+    pub hint: String,
+    pub action: PaletteAction,
+}
+
+/// 密码生成器面板状态。
+pub struct GenState {
+    pub phrase: bool,
+    pub length: usize,
+    pub upper: bool,
+    pub lower: bool,
+    pub digits: bool,
+    pub symbols: bool,
+    pub avoid_ambiguous: bool,
+    pub words: usize,
+    pub capitalize: bool,
+    pub separator: char,
+    pub output: String,
+    pub copied: bool,
+}
+
+impl GenState {
+    fn new() -> Self {
+        let mut s = Self {
+            phrase: false,
+            length: 20,
+            upper: true,
+            lower: true,
+            digits: true,
+            symbols: true,
+            avoid_ambiguous: true,
+            words: 6,
+            capitalize: true,
+            separator: '-',
+            output: String::new(),
+            copied: false,
+        };
+        s.output = generator::generate_password(&s.options());
+        s
+    }
+
+    pub fn options(&self) -> PasswordOptions {
+        PasswordOptions {
+            length: self.length,
+            lowercase: self.lower,
+            uppercase: self.upper,
+            digits: self.digits,
+            symbols: self.symbols,
+            avoid_ambiguous: self.avoid_ambiguous,
+        }
+    }
+
+    pub fn entropy_bits(&self) -> f64 {
+        if self.phrase {
+            generator::passphrase_entropy_bits(self.words)
+        } else {
+            generator::password_entropy_bits(&self.options())
+        }
+    }
+}
+
 pub struct State {
     pub vault_path: PathBuf,
     pub status: String,
@@ -403,6 +478,14 @@ pub struct State {
     pub favicon_dir: PathBuf,
     // 分类拖拽排序
     pub cat_drag: Option<CatDrag>,
+    // 命令面板（Ctrl+K）
+    pub palette_open: bool,
+    pub palette_edit: TextEdit,
+    pub palette_sel: usize,
+    // 密码生成器
+    pub gen: GenState,
+    // 失焦锁定
+    pub lock_on_blur: bool,
 }
 
 impl State {
@@ -470,6 +553,11 @@ impl State {
             favicon_tried: HashSet::new(),
             favicon_dir,
             cat_drag: None,
+            palette_open: false,
+            palette_edit: TextEdit::new(""),
+            palette_sel: 0,
+            gen: GenState::new(),
+            lock_on_blur: false,
         };
 
         if std::env::var("PASSWD_SYNC_LOAD").is_ok() {
@@ -517,6 +605,10 @@ impl State {
                 _ => CLOSE_MODE.store(0, Ordering::SeqCst),
             }
         }
+        // 失焦锁定（持久化文件，默认关闭）
+        s.lock_on_blur = std::fs::read_to_string(lock_on_blur_path(&s.vault_path))
+            .map(|v| v.trim() == "1")
+            .unwrap_or(false);
         // 同步配置回填
         if let Some((provider, a, b, c, d)) = read_sync_config(&sync_config_path(&s.vault_path)) {
             s.sync_form.provider = provider;
@@ -534,6 +626,7 @@ impl State {
                 "settings" => Page::Settings,
                 "types" => Page::Types,
                 "restore" => Page::Restore,
+                "generator" => Page::Generator,
                 _ => Page::List,
             };
             s.load_diagnostics();
@@ -562,6 +655,13 @@ impl State {
             if want_editor {
                 s.edit_selected();
             }
+            if s.page == Page::Generator {
+                if std::env::var("PASSWD_GEN_PHRASE").is_ok() {
+                    s.gen_set_phrase(true);
+                } else {
+                    s.gen_regen();
+                }
+            }
             // CI：打开指定类型的字段编辑器（类型/必填/显示控件）。
             if let Ok(tid) = std::env::var("PASSWD_TYPE_EDIT") {
                 let ct = s
@@ -573,6 +673,10 @@ impl State {
                     s.start_type_edit(Some(ct));
                 }
             }
+        }
+        // CI / 自动化：直接打开命令面板截图。
+        if std::env::var("PASSWD_OPEN_PALETTE").is_ok() {
+            s.open_palette();
         }
         s
     }
@@ -837,10 +941,233 @@ impl State {
         self.copied_key = None;
         self.note_revealed.clear();
         self.editor = None;
+        self.palette_open = false;
+        self.gen.output.clear();
+        self.gen.copied = false;
         self.page = Page::List;
         self.status = "已锁定，请输入主密码解锁".to_string();
     }
 
+    // ===== 命令面板（Ctrl+K）=====
+
+    pub fn open_palette(&mut self) {
+        self.palette_open = true;
+        self.palette_edit.replace_text("");
+        self.palette_sel = 0;
+    }
+
+    pub fn close_palette(&mut self) {
+        self.palette_open = false;
+        self.palette_edit.replace_text("");
+        self.palette_sel = 0;
+    }
+
+    /// 当前查询下的结果：有输入时条目优先，空查询时动作 + 收藏/最近条目。
+    pub fn palette_entries(&self) -> Vec<PaletteEntry> {
+        let q = self.palette_edit.text.trim().to_lowercase();
+        let actions = [
+            ("新建条目", "Ctrl+N", PaletteAction::NewItem),
+            ("密码生成器", "生成强密码 / 口令短语", PaletteAction::Generate),
+            ("TOTP 验证码", "6 位动态码", PaletteAction::GoPage(Page::Totp)),
+            ("安全审计", "评分 / 弱密码 / 重复密码", PaletteAction::GoPage(Page::Audit)),
+            ("设置", "主密码 / 同步 / 防护", PaletteAction::GoPage(Page::Settings)),
+            ("锁定密码库", "立即清除内存中的密钥", PaletteAction::Lock),
+        ];
+        let mut matched_actions: Vec<PaletteEntry> = Vec::new();
+        for (label, hint, action) in actions {
+            if q.is_empty()
+                || label.to_lowercase().contains(&q)
+                || hint.to_lowercase().contains(&q)
+            {
+                matched_actions.push(PaletteEntry {
+                    label: label.to_string(),
+                    hint: hint.to_string(),
+                    action,
+                });
+            }
+        }
+
+        let mut candidates: Vec<&ItemSummary> = self
+            .items
+            .iter()
+            .filter(|i| {
+                if q.is_empty() {
+                    return true;
+                }
+                let hay = format!(
+                    "{} {} {} {}",
+                    i.title,
+                    i.username.clone().unwrap_or_default(),
+                    i.url.clone().unwrap_or_default(),
+                    i.tags.join(" ")
+                )
+                .to_lowercase();
+                hay.contains(&q)
+            })
+            .collect();
+        if q.is_empty() {
+            // 收藏优先，其次最近修改。
+            candidates.sort_by(|a, b| {
+                b.favorite
+                    .cmp(&a.favorite)
+                    .then(b.updated_at.cmp(&a.updated_at))
+            });
+            candidates.truncate(6);
+        } else {
+            candidates.truncate(8);
+        }
+        let mut matched_items: Vec<PaletteEntry> = candidates
+            .into_iter()
+            .map(|i| PaletteEntry {
+                label: i.title.clone(),
+                hint: i
+                    .username
+                    .clone()
+                    .or_else(|| i.url.clone())
+                    .or_else(|| i.tags.first().cloned())
+                    .unwrap_or_default(),
+                action: PaletteAction::Item(i.id.clone()),
+            })
+            .collect();
+
+        let mut out = if q.is_empty() {
+            let mut out = matched_actions;
+            out.append(&mut matched_items);
+            out
+        } else {
+            matched_items.append(&mut matched_actions);
+            matched_items
+        };
+        // 面板固定 8 行高，超出部分靠滚动，避免半行被裁掉。
+        out.truncate(8);
+        out
+    }
+
+    pub fn palette_move(&mut self, delta: isize) {
+        let n = self.palette_entries().len();
+        if n == 0 {
+            self.palette_sel = 0;
+            return;
+        }
+        let cur = self.palette_sel.min(n - 1) as isize;
+        self.palette_sel = (cur + delta).rem_euclid(n as isize) as usize;
+    }
+
+    pub fn palette_activate(&mut self) {
+        let entries = self.palette_entries();
+        let Some(entry) = entries.get(self.palette_sel).cloned() else {
+            self.close_palette();
+            return;
+        };
+        self.close_palette();
+        match entry.action {
+            PaletteAction::Item(id) => {
+                self.page = Page::List;
+                self.search_edit.replace_text("");
+                self.select(id);
+            }
+            PaletteAction::NewItem => {
+                self.page = Page::List;
+                self.start_new_item();
+            }
+            PaletteAction::Lock => self.lock(),
+            PaletteAction::Generate => {
+                self.page = Page::Generator;
+                self.gen_regen();
+            }
+            PaletteAction::GoPage(page) => {
+                self.page = page;
+                match page {
+                    Page::Totp => self.load_totp(),
+                    Page::Audit => self.load_audit(),
+                    Page::Types => self.load_types(),
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    // ===== 密码生成器 =====
+
+    pub fn gen_regen(&mut self) {
+        self.gen.output = if self.gen.phrase {
+            generator::generate_passphrase(self.gen.words, self.gen.separator, self.gen.capitalize)
+        } else {
+            generator::generate_password(&self.gen.options())
+        };
+        self.gen.copied = false;
+    }
+
+    pub fn gen_set_phrase(&mut self, phrase: bool) {
+        self.gen.phrase = phrase;
+        self.gen_regen();
+    }
+
+    pub fn gen_length(&mut self, delta: isize) {
+        self.gen.length = (self.gen.length as isize + delta).clamp(8, 64) as usize;
+        self.gen_regen();
+    }
+
+    pub fn gen_words(&mut self, delta: isize) {
+        self.gen.words = (self.gen.words as isize + delta).clamp(3, 10) as usize;
+        self.gen_regen();
+    }
+
+    pub fn gen_toggle(&mut self, which: u8) {
+        match which {
+            0 => self.gen.lower = !self.gen.lower,
+            1 => self.gen.upper = !self.gen.upper,
+            2 => self.gen.digits = !self.gen.digits,
+            3 => self.gen.symbols = !self.gen.symbols,
+            _ => self.gen.avoid_ambiguous = !self.gen.avoid_ambiguous,
+        }
+        self.gen_regen();
+    }
+
+    /// 把生成结果填进当前编辑器；没有编辑器就新开一条。
+    pub fn gen_use_in_editor(&mut self) {
+        if self.gen.output.is_empty() {
+            self.gen_regen();
+        }
+        if self.editor.is_none() {
+            self.start_new_item();
+        }
+        let pw = self.gen.output.clone();
+        if let Some(edit) = self.editor.as_mut() {
+            edit.password.replace_text(&pw);
+        }
+        self.page = Page::List;
+        self.status = "已把生成的密码填入条目".to_string();
+    }
+
+    /// 编辑器里的「生成」按钮：沿用生成器当前选项，直接替换密码字段。
+    pub fn editor_generate_password(&mut self) {
+        let pw = if self.gen.phrase {
+            generator::generate_passphrase(self.gen.words, self.gen.separator, self.gen.capitalize)
+        } else {
+            generator::generate_password(&self.gen.options())
+        };
+        let len = pw.chars().count();
+        if let Some(edit) = self.editor.as_mut() {
+            edit.password.replace_text(&pw);
+        }
+        self.status = format!("已生成 {len} 位密码");
+    }
+
+    // ===== 失焦锁定 =====
+
+    pub fn set_lock_on_blur(&mut self, on: bool) {
+        self.lock_on_blur = on;
+        let _ = std::fs::write(
+            lock_on_blur_path(&self.vault_path),
+            if on { "1" } else { "0" },
+        );
+        self.status = if on {
+            "离开窗口时自动锁定：已开启".to_string()
+        } else {
+            "离开窗口时自动锁定：已关闭".to_string()
+        };
+    }
     // ===== 条目 =====
     pub fn select(&mut self, id: String) {
         self.selected = Some(id.clone());
@@ -1623,6 +1950,11 @@ pub fn password_strength(p: &str) -> &'static str {
 
 pub fn close_path(vault_path: &Path) -> PathBuf {
     vault_path.with_file_name("close_behavior.txt")
+}
+
+/// 失焦锁定的持久化文件：`1` 开启，`0`/缺失关闭。
+pub fn lock_on_blur_path(vault_path: &Path) -> PathBuf {
+    vault_path.with_file_name("lock_on_blur.txt")
 }
 
 pub fn sync_config_path(vault_path: &Path) -> PathBuf {

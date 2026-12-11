@@ -50,6 +50,21 @@ try {
     cargo run --locked --bin passwd-desktop-rune -- --snap page-editor.png --tree tree-editor.json
     if ($LASTEXITCODE -ne 0) { throw "snapshot editor failed" }
 
+    $env:PASSWD_SNAP_PAGE = "generator"
+    cargo run --locked --bin passwd-desktop-rune -- --snap page-generator.png --tree tree-generator.json
+    if ($LASTEXITCODE -ne 0) { throw "snapshot generator failed" }
+
+    $env:PASSWD_GEN_PHRASE = "1"
+    cargo run --locked --bin passwd-desktop-rune -- --snap page-generator-phrase.png
+    if ($LASTEXITCODE -ne 0) { throw "snapshot passphrase failed" }
+    Remove-Item Env:PASSWD_GEN_PHRASE
+
+    $env:PASSWD_SNAP_PAGE = ""
+    $env:PASSWD_OPEN_PALETTE = "1"
+    cargo run --locked --bin passwd-desktop-rune -- --snap page-palette.png --tree tree-palette.json
+    if ($LASTEXITCODE -ne 0) { throw "snapshot palette failed" }
+    Remove-Item Env:PASSWD_OPEN_PALETTE
+
     $env:PASSWD_SNAP_PAGE = ""
     $env:PASSWD_SELECT_TITLE = "OpenAI API"
     cargo run --locked --bin passwd-desktop-rune -- --snap page-detail-typed.png
@@ -57,7 +72,7 @@ try {
 
     Write-Host "== assertions =="
     $failed = @()
-    foreach ($f in @("smoke.png", "page-totp.png", "page-settings.png", "page-editor.png", "page-detail-typed.png")) {
+    foreach ($f in @("smoke.png", "page-totp.png", "page-settings.png", "page-editor.png", "page-detail-typed.png", "page-generator.png", "page-generator-phrase.png", "page-palette.png")) {
         $size = (Get-Item $f).Length
         Write-Host ("{0,-24} {1,8} bytes" -f $f, $size)
         if ($size -le 8000) { $failed += "$f too small ($size)" }
@@ -67,7 +82,11 @@ try {
         @("tree-smoke.json", '"items"'),
         @("tree-smoke.json", '"detail-copy-primary"'),
         @("tree-editor.json", '"editor-pane"'),
-        @("tree-editor.json", '"editor-save"')
+        @("tree-editor.json", '"editor-save"'),
+        @("tree-generator.json", '"gen-output"'),
+        @("tree-generator.json", '"gen-strength"'),
+        @("tree-palette.json", '"palette-overlay"'),
+        @("tree-palette.json", '"palette-input"')
     )) {
         $hit = Select-String -Path $pair[0] -Pattern ([regex]::Escape($pair[1])) -Quiet
         Write-Host ("{0,-24} {1,-24} {2}" -f $pair[0], $pair[1], $(if ($hit) { "ok" } else { "MISSING" }))
@@ -79,7 +98,7 @@ try {
         $failed | ForEach-Object { Write-Host "  - $_" -ForegroundColor Red }
         exit 1
     }
-    Write-Host "PASS: 5 snapshots + element tree assertions" -ForegroundColor Green
+    Write-Host "PASS: 8 snapshots + element tree assertions" -ForegroundColor Green
 } finally {
     Pop-Location
 }

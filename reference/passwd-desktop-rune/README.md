@@ -21,11 +21,28 @@
 | 类型编辑器 | 增删字段、改 key/label、循环切换字段类型（TEXT/PASSWORD/SECRET/URL/MULTISELECT/BOOLEAN）、必填开关、明文/脱敏开关 |
 | TOTP | 进入页面自动加载列表与实时验证码（添加/导入/删除后自动重算）、添加/删除、`otpauth://` URI 导入 |
 | 安全审计 | 评分、弱密码、重复密码、过期密码、未启用 MFA、主密码强度 |
-| 设置 | 改主密码、防护开关、同步配置（Gitee/坚果云）测试与执行、诊断、关闭行为、重置、Native Messaging 注册 |
+| 设置 | 改主密码、防护开关、失焦锁定、同步配置（Gitee/坚果云）测试与执行、诊断、关闭行为、重置、Native Messaging 注册 |
 | 分类树 | 增删、层级缩进、过滤、自定义分类拖拽排序（同级换位，写回 `sort_order`）；侧栏整体可滚动，标签再多也不会顶出窗口 |
 | 笔记 | 编辑用多行 TextArea（8 行、整宽）；详情按 Markdown 渲染并可拖选复制；`||文字||` 为保护块（默认圆点，点开显示，可复制明文）；详情页内嵌快速追加框（3 行）+ Markdown 工具栏（含 🛡），追加自动带「刚刚」时间戳 |
 | 列表图标 | 站点真实 favicon：解析首页 `<link rel="icon">` → `/favicon.ico`，支持 PNG/ICO（含内嵌 PNG、24/32 位 BMP），缓存到 `<vault>/favicons/<host>.bin`；失败回落首字母色块 |
+| 命令面板 | `Ctrl/Cmd+K` 打开：搜索条目（标题/用户名/网址/标签）+ 常用动作（新建/生成器/TOTP/审计/设置/锁定）；`↑↓` 选择、`Enter` 执行、`Esc` 关闭；顶栏「⌘K 搜索」入口 |
+| 密码生成器 | 随机密码（8–64 位，大小写/数字/符号，可排除 `Il1O0o`）与 BIP39 口令短语（3–10 词）；实时熵/强度、30 秒自动清空复制、一键用于新条目；编辑器密码字段旁可生成 |
+| 自动锁定 | 设置页「失焦锁定」：离开窗口立即清空内存密钥（默认关闭，持久化到 `lock_on_blur.txt`） |
+| 快捷键 | `Ctrl+K` 命令面板、`Ctrl+F` 聚焦搜索、`Ctrl+N` 新建条目、`Ctrl+L` 立即锁定 |
 | 桌面集成 | 固定顶栏：左侧 Logo + Passwd，右上角锁定（最小化/最大化/关闭沿用系统标题栏，已移除重复的自绘窗口键）；托盘（显示/锁定/退出）、关闭行为 `tray`/`exit`/`ask`（确认层）、外部改动监听；导航/分类/标签/条目行均有 hover 灰底、按下反馈和手型指针 |
+
+## v0.3.0 产品与发布说明
+
+- 规划与竞品对照：`docs/product/2026-12-12-v0.3.0.md`
+- 发布说明：`docs/product/2026-12-12-v0.3.0-release-notes.md`
+
+## 可复刻参考仓库
+
+本目录的完整实现已快照到 <https://github.com/juncaifeng/rune-ui>：
+
+- `reference/passwd-desktop-rune/`：与本目录一致的源码 + `Cargo.lock`（Rune 快照仓库）
+- `vendor/passwd-core/`：纯 Rust 核心，使快照脱离本仓库也能编译
+- 该仓库 CI 在 `windows-latest` 上独立执行 `cargo check` / `cargo test` / headless 截图 + 元素树断言
 
 ## 构建与验证
 
@@ -67,7 +84,9 @@ gh run watch
 | `PASSWD_SYNC_LOAD=1` | 初始化时同步解锁（截图确定性） |
 | `PASSWD_SELECT_FIRST=1` | 自动选中第一条 |
 | `PASSWD_SELECT_TITLE=<标题片段>` | 按标题选中条目 |
-| `PASSWD_SNAP_PAGE=<page>` | 逐页截图：`totp`/`audit`/`settings`/`types`/`restore`/`editor` |
+| `PASSWD_SNAP_PAGE=<page>` | 逐页截图：`totp`/`audit`/`settings`/`types`/`restore`/`editor`/`generator` |
+| `PASSWD_OPEN_PALETTE=1` | 启动后直接打开命令面板（截图/自动化） |
+| `PASSWD_GEN_PHRASE=1` | 生成器页截图用口令短语模式 |
 | `PASSWD_HEADLESS=1` | 走 `rune::run`，不建托盘 |
 
 `src/bin/devtool.rs` 是 CI 工具：`init`、`add`（用户名/备注/网址）、`add-typed`（写 `type_id` + `custom_fields`）、

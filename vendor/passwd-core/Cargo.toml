@@ -1,5 +1,3 @@
-# 从 juncaifeng/passwd 的 crates/passwd-core 原样同步，仅把 workspace 继承字段写成具体值，
-# 这样 reference/ 里的 Rune 应用可以脱离 paswd 仓库独立编译。
 [package]
 name = "passwd-core"
 version = "0.1.3"

@@ -111,8 +111,13 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             Page::Settings => pages2::settings_page(s, t, &k),
             Page::Types => pages2::types_page(s, t, &k),
             Page::Restore => pages2::restore_page(s, t, &k),
+            Page::Generator => pages2::generator_page(s, t, &k),
         }
     };
+    // 命令面板盖在当前页面之上，背景仍可见。
+    if s.palette_open && s.unlocked {
+        layer.push(pages::palette_overlay(s, t, &k));
+    }
     // 解锁后固定顶栏：锁定 / 最小化 / 最大化 / 关闭始终在窗口右上角。
     let body = if s.unlocked {
         col()
@@ -126,6 +131,66 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         body
     };
     root(body, layer)
+}
+
+/// 全局快捷键：Ctrl/Cmd+K 命令面板、Ctrl+N 新建、Ctrl+F 搜索、Ctrl+L 锁定。
+fn key_capture(s: &mut State, ev: &rune::KeyEvent, tx: &mut Tx) -> bool {
+    use rune::Key;
+    if !s.unlocked {
+        return false;
+    }
+    if ev.is_command('k') {
+        if s.palette_open {
+            s.close_palette();
+        } else {
+            s.open_palette();
+            tx.focus("palette-input", true);
+        }
+        return true;
+    }
+    if s.palette_open {
+        return match &ev.key {
+            Key::Escape => {
+                s.close_palette();
+                true
+            }
+            Key::Up => {
+                s.palette_move(-1);
+                true
+            }
+            Key::Down => {
+                s.palette_move(1);
+                true
+            }
+            Key::Enter => {
+                s.palette_activate();
+                true
+            }
+            _ => false,
+        };
+    }
+    if ev.is_command('n') {
+        s.page = Page::List;
+        s.start_new_item();
+        return true;
+    }
+    if ev.is_command('f') {
+        s.page = Page::List;
+        tx.focus("search-input", true);
+        return true;
+    }
+    if ev.is_command('l') {
+        s.lock();
+        return true;
+    }
+    false
+}
+
+/// 失焦锁定：默认关闭；开启后离开窗口立即清掉内存里的密钥。
+fn on_focus(s: &mut State, focused: bool, _tx: &mut Tx) {
+    if !focused && s.unlocked && s.lock_on_blur {
+        s.lock();
+    }
 }
 
 fn tray_icon() -> TrayIcon {
@@ -172,12 +237,18 @@ fn main() {
 
     if std::env::var("PASSWD_HEADLESS").is_ok() {
         // headless 也接关闭请求：--script 的 close_request 能走到 ask 确认层。
-        App::new(spec).on_close_request(on_close_request).run();
+        App::new(spec)
+            .on_key_capture(key_capture)
+            .on_focus(on_focus)
+            .on_close_request(on_close_request)
+            .run();
         return;
     }
 
     let app = App::new(spec)
         .keep_running()
+        .on_key_capture(key_capture)
+        .on_focus(on_focus)
         .on_close_request(on_close_request);
     let handle = app.handle();
 
