@@ -94,7 +94,9 @@ jobs:
           PASSWD_SELECT_TITLE: 'GitHub'
         run: |
           cargo run --locked --bin passwd-desktop-rune -- --snap smoke.png --tree tree-smoke.json
+          $env:PASSWD_SNAP_PAGE = 'totp'
           cargo run --locked --bin passwd-desktop-rune -- --snap page-totp.png
+          $env:PASSWD_SNAP_PAGE = 'settings'
           cargo run --locked --bin passwd-desktop-rune -- --snap page-settings.png
 
       - name: Snapshot inline editor
@@ -126,6 +128,7 @@ jobs:
           done
           grep -q '"win-lock"' tree-smoke.json
           grep -q '"items"' tree-smoke.json
+          grep -q '"detail-copy-primary"' tree-smoke.json
           grep -q '"editor-pane"' tree-editor.json
           grep -q '"editor-save"' tree-editor.json
           echo "element tree keys ok"
