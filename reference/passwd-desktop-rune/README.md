@@ -35,6 +35,8 @@
 
 - 规划与竞品对照：`docs/product/2026-12-12-v0.3.0.md`
 - 发布说明：`docs/product/2026-12-12-v0.3.0-release-notes.md`
+- CI：run `48836851293`（10/10）；rune-ui 快照仓库 run `48837852270`（3/3）
+- 安装包：`Passwd_0.3.0_x64_setup.exe`，15,760,921 字节
 
 ## 可复刻参考仓库
 
@@ -137,6 +139,10 @@ gh run watch
 - 刷新诊断：显示 vault 路径、大小、条目/分类数、未同步操作、类型数
 - 同步测试：无凭据时返回 `authentication failed`（证明请求发出；真实同步成功需用户凭据）
 - 重置：二次确认；点「取消」保留数据；点「确认删除」清空并回到初始化（状态「密码库已重置」）
+- 0.3.0：`Ctrl+K` 真机打开命令面板（`palette-overlay` 1100×700，焦点落在「搜索条目…」）；输入 `Radeon` 过滤到 1 项，Enter 打开详情（复制密码 / 编辑 / 在浏览器中打开）
+- 0.3.0：生成器真机生成 `@S9dz[fP?9tFnAue9q&T`，点「重新生成」变为 `6Hb3m}2MG#[b6$=[7.!s`；点「复制」按钮自身变「已复制 ✓」，`Get-Clipboard` 返回同一字符串；口令短语 6 词 `Envelope-Risk-Envelope-Fence-Pilot-Timber`（强 · 66 bit）
+- 0.3.0：设置「失焦锁定」开启后按钮变「已开启」、`lock_on_blur.txt` 写入 `1`；关闭后写入 `0`
+- 0.3.0：点击顶栏「锁定」立即回到解锁页
 - 关闭行为「直接退出」：关窗后进程退出
 - 关闭行为设为「最小化到托盘」后关窗：进程存活、Passwd 窗口隐藏（Win32 visible=False）
 - Native Messaging stdio 实测：handshake → unlock（拿到 session_token）→
